@@ -382,6 +382,17 @@ class TaskPulseCliTest {
     }
 
     @Test
+    void taskAddAcceptsQuotedSwitchLikeDescription() {
+        var project = projectService.createProject("Course", "");
+
+        cli.executeLine("task add " + project.getId() + " Implement --desc=\"--verbose details\"");
+
+        assertThat(taskService.listTasks()).hasSize(1);
+        assertThat(taskService.listTasks().get(0).getDescription()).isEqualTo("--verbose details");
+        assertThat(errContent.toString()).isEmpty();
+    }
+
+    @Test
     void equalsSyntaxAcceptsQuotedSwitchLikeValues() {
         var project = projectService.createProject("Course", "");
         Task task = taskService.createTask(project.getId(), "Fix --overdue flag", "", Priority.MEDIUM, null, null);

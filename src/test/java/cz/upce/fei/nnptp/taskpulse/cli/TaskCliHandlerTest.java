@@ -11,10 +11,12 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import java.io.ByteArrayOutputStream;
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
@@ -108,6 +110,48 @@ class TaskCliHandlerTest {
         assertThat(task.getPriority()).isEqualTo(Priority.MEDIUM);
         assertThat(task.getEstimatedMinutes()).isZero();
         assertThat(task.getDueDate()).isNull();
+    }
+
+    @Test
+    void addAcceptsSwitchLikeDescriptionWithEqualsSyntax() {
+        handler.handle(List.of("add", projectId.toString(), "Implement", "--desc=--verbose details"));
+
+        assertThat(tasks.listTasks()).hasSize(1);
+        assertThat(tasks.listTasks().get(0).getDescription()).isEqualTo("--verbose details");
+    }
+
+    @Test
+    void addAcceptsDescriptionWithSpaceSyntax() {
+        handler.handle(List.of("add", projectId.toString(), "Implement", "--desc", "plain description"));
+
+        assertThat(tasks.listTasks()).hasSize(1);
+        assertThat(tasks.listTasks().get(0).getDescription()).isEqualTo("plain description");
+    }
+
+    @Test
+    void addRejectsSwitchLikeDescriptionWithSpaceSyntax() {
+        assertThatThrownBy(() -> handler.handle(
+                List.of("add", projectId.toString(), "Implement", "--desc", "--verbose details")))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("Missing value for --desc");
+        assertThat(tasks.listTasks()).isEmpty();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void addRejectsDuplicateDescription(boolean equalsSyntax) {
+        List<String> args = new ArrayList<>(List.of("add", projectId.toString(), "Implement", "positional"));
+        if (equalsSyntax) {
+            args.add("--desc=option");
+        } else {
+            args.add("--desc");
+            args.add("option");
+        }
+
+        assertThatThrownBy(() -> handler.handle(args))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("Description specified more than once");
+        assertThat(tasks.listTasks()).isEmpty();
     }
 
     @ParameterizedTest
