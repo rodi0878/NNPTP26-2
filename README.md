@@ -2,6 +2,29 @@
 
 [![codecov](https://codecov.io/gh/rodi0878/NNPTP26-2/graph/badge.svg?token=7Y6B0HFZ1G)](https://codecov.io/gh/rodi0878/NNPTP26-2)
 
+## Data directory (FR-07)
+
+By default, TaskPulse loads and saves its workspace in `.taskpulse` relative to
+the working directory. To select another workspace, pass `--data-dir <path>` or
+`--data-dir=<path>` **before** the command when starting the application:
+
+```text
+java -jar target/taskpulse-0.1.0-SNAPSHOT.jar --data-dir "school workspace" project add "Programming Course"
+java -jar target/taskpulse-0.1.0-SNAPSHOT.jar --data-dir="school workspace" project list
+java -jar target/taskpulse-0.1.0-SNAPSHOT.jar --data-dir "school workspace"
+```
+
+Omitting the command starts an interactive session using the selected directory.
+The option applies to the whole session, including workspace imports; it is not
+an interactive command. Each directory is an independent workspace. Existing
+data is loaded from that directory; a missing directory starts an empty workspace
+and is created when the workspace is saved. Relative paths are resolved against
+the working directory, and paths containing spaces should be quoted.
+
+A missing, blank or syntactically invalid path is rejected before the workspace is opened.
+For a path beginning with `--`, use `--data-dir=--workspace` or a relative path
+such as `--data-dir ./--workspace`.
+
 ## Interactive command quoting
 
 Use matching single or double quotes for arguments containing spaces, for example
@@ -45,8 +68,8 @@ workspace import "external-csv-directory"
 Export writes a compressed ZIP snapshot of the current session, including unsaved
 changes. The destination must not already exist; its parent directory must exist.
 Import **replaces the entire current workspace**, rather than merging records.
-Back up your current workspace first. Imported changes are saved to `.taskpulse`
-when the application exits, like other commands.
+Back up your current workspace first. Imported changes are saved to the selected
+data directory (by default `.taskpulse`) when the application exits, like other commands.
 
 A bundle must contain `projects.csv`, `tasks.csv`, and `worklogs.csv` at its root,
 using the same UTF-8 headers and column order as TaskPulse's CSV storage. Include
