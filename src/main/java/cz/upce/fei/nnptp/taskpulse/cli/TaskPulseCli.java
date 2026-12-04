@@ -115,6 +115,9 @@ public class TaskPulseCli {
     }
 
     private void printHelp() {
+        out.println("Startup: java -jar taskpulse-0.1.0-SNAPSHOT.jar [--data-dir <path>] [command ...]");
+        out.println("  --data-dir <path> or --data-dir=<path>: select the data directory (default: .taskpulse).");
+        out.println("  This option must precede the command; omit the command for an interactive session.");
         out.println("Available commands:");
         out.println("  project add <name> [description]");
         out.println("  project list");

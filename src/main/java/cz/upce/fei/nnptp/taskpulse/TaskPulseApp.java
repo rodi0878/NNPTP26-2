@@ -1,5 +1,6 @@
 package cz.upce.fei.nnptp.taskpulse;
 
+import cz.upce.fei.nnptp.taskpulse.cli.CliErrorHandler;
 import cz.upce.fei.nnptp.taskpulse.cli.TaskPulseCli;
 import cz.upce.fei.nnptp.taskpulse.domain.Priority;
 import cz.upce.fei.nnptp.taskpulse.domain.Project;
@@ -27,7 +28,15 @@ public class TaskPulseApp {
     }
 
     static void run(String[] args, Path dataDir) {
-        CsvStorageManager storageManager = new CsvStorageManager(dataDir);
+        StartupOptions options;
+        try {
+            options = StartupOptions.parse(args, dataDir);
+        } catch (IllegalArgumentException e) {
+            new CliErrorHandler(System.err).handle(e);
+            return;
+        }
+        List<String> commandArguments = options.commandArguments();
+        CsvStorageManager storageManager = new CsvStorageManager(options.dataDirectory());
 
         try (IWorkspaceUnitOfWork unitOfWork = storageManager.openUnitOfWork()) {
             ProjectRepository projectRepository = unitOfWork.projects();
@@ -36,7 +45,7 @@ public class TaskPulseApp {
             ProjectService projectService = new ProjectService(projectRepository, taskRepository);
             TaskService taskService = new TaskService(taskRepository, projectRepository);
 
-            if (args.length > 0 && "--demo".equalsIgnoreCase(args[0])) {
+            if (!commandArguments.isEmpty() && "--demo".equalsIgnoreCase(commandArguments.getFirst())) {
                 runDemo(projectService, taskService, System.out);
                 return;
             }
@@ -56,8 +65,8 @@ public class TaskPulseApp {
                         System.err
                 );
 
-            if (args.length > 0) {
-                cli.executeTokens(List.of(args));
+            if (!commandArguments.isEmpty()) {
+                cli.executeTokens(commandArguments);
             } else {
                 Scanner scanner = new Scanner(System.in);
                 cli.runInteractive(scanner);
