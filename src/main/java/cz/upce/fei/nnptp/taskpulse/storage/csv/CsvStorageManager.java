@@ -2,6 +2,7 @@ package cz.upce.fei.nnptp.taskpulse.storage.csv;
 
 import cz.upce.fei.nnptp.taskpulse.domain.Project;
 import cz.upce.fei.nnptp.taskpulse.domain.Task;
+import cz.upce.fei.nnptp.taskpulse.domain.exception.ValidationException;
 import cz.upce.fei.nnptp.taskpulse.storage.IWorkspaceUnitOfWork;
 import cz.upce.fei.nnptp.taskpulse.storage.InMemoryProjectRepository;
 import cz.upce.fei.nnptp.taskpulse.storage.InMemoryTaskRepository;
@@ -324,7 +325,14 @@ public class CsvStorageManager {
                     continue;
                 }
                 CsvRecord record = new CsvRecord(mapper.fileName(), mapper.columns(), row, i + 1);
-                consumer.accept(mapper.fromRecord(record));
+                T entity;
+                try {
+                    entity = mapper.fromRecord(record);
+                } catch (ValidationException e) {
+                    throw new StorageException("Invalid record in " + mapper.fileName()
+                            + " at line " + (i + 1) + ": " + e.getMessage(), e);
+                }
+                consumer.accept(entity);
             }
         } catch (Exception e) {
             throw new StorageException("Failed to load " + mapper.fileName() + ": " + e.getMessage(), e);
