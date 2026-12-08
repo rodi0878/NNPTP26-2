@@ -132,4 +132,57 @@ class WorklogCliHandlerTest {
         handler.handle(List.of("list", taskId.toString()));
         assertThat(stdout.toString(StandardCharsets.UTF_8)).doesNotContain("Total:");
     }
+
+    @Test
+    void listFiltersByAuthorAndTotalsOnlyMatchingRecords() {
+        tasks.logWork(taskId, 10, "Alice", "Review");
+        tasks.logWork(taskId, 20, "Bob", "");
+        tasks.logWork(taskId, 45, "Alice", "Fix");
+        handler.handle(List.of("list", taskId.toString(), "--author", "Alice"));
+        String[] lines = stdout.toString(StandardCharsets.UTF_8).strip().split("\\R");
+        assertThat(lines).hasSize(3);
+        assertThat(lines[0]).contains("10 min | Alice | Review");
+        assertThat(lines[1]).contains("45 min | Alice | Fix");
+        assertThat(lines[2]).isEqualTo("Total: 55 min");
+    }
+
+    @Test
+    void listAuthorFilterIgnoresCaseAndSurroundingSpaces() {
+        tasks.logWork(taskId, 10, "Alice", "");
+        tasks.logWork(taskId, 20, "Bob", "");
+        handler.handle(List.of("list", taskId.toString(), "--author=  aLiCe "));
+        assertThat(stdout.toString(StandardCharsets.UTF_8))
+                .contains("10 min | Alice", "Total: 10 min")
+                .doesNotContain("Bob");
+    }
+
+    @Test
+    void listAuthorFilterWithoutMatchesPrintsMessage() {
+        tasks.logWork(taskId, 10, "Alice", "");
+        handler.handle(List.of("list", taskId.toString(), "--author", "Carol"));
+        assertThat(stdout.toString(StandardCharsets.UTF_8))
+                .contains("No worklogs by Carol for task " + taskId)
+                .doesNotContain("Total:");
+    }
+
+    @Test
+    void listRejectsUnsupportedOptionsAndMissingAuthorValue() {
+        tasks.logWork(taskId, 10, "Alice", "");
+        assertThatThrownBy(() -> handler.handle(List.of("list", taskId.toString(), "--desc", "x")))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("Unknown option for worklog list: --desc");
+        assertThatThrownBy(() -> handler.handle(List.of("list", taskId.toString(), "--author")))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("Missing value for option --author");
+        assertThatThrownBy(() -> handler.handle(List.of("list", taskId.toString(), "Alice")))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("Unexpected argument: Alice");
+        assertThatThrownBy(() -> handler.handle(List.of("list", taskId.toString(), "--author=")))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("Author for --author must not be blank");
+        assertThatThrownBy(() -> handler.handle(List.of("list", taskId.toString(), "--author", "  ")))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("Author for --author must not be blank");
+        assertThat(stdout.toString(StandardCharsets.UTF_8)).isEmpty();
+    }
 }

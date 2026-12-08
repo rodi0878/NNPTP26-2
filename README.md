@@ -23,6 +23,16 @@ The estimate overrun filter accepts both `task list --exceeded 10` and
 estimate by more than 10 minutes. `--exceeded` and `--exceeded=` use a zero-minute
 threshold. Negative or invalid thresholds are rejected.
 
+## Worklog list filter
+
+```text
+worklog list <task-id> [--author <author>]
+```
+
+With `--author`, only worklogs recorded by that author are listed and the
+`Total` line sums only those records. The author name is matched ignoring case
+and surrounding spaces; a blank author is rejected.
+
 ## Task creation options
 
 ```text
