@@ -52,19 +52,30 @@ final class WorklogCliHandler implements CliCommandHandler {
             }
             case "list" -> {
                 if (args.size() < 2) {
-                    err.println("Usage: worklog list <task-id>");
+                    err.println("Usage: worklog list <task-id> [--author <author>]");
                     return;
                 }
                 UUID taskId = CliUuidResolver.resolveTaskId(args.get(1), taskService);
+                CliOptions options = CliOptions.parse(args, 2);
+                options.requireOnly("worklog list", "--author");
+                String author = options.has("--author") ? options.get("--author").strip() : null;
+                if (author != null && author.isEmpty()) {
+                    throw new IllegalArgumentException("Author for --author must not be blank");
+                }
                 Task task = taskService.getTask(taskId);
-                List<Worklog> worklogs = task.getWorklogs();
+                List<Worklog> worklogs = task.getWorklogs().stream()
+                        .filter(w -> author == null || w.author().equalsIgnoreCase(author))
+                        .toList();
                 if (worklogs.isEmpty()) {
-                    out.println("No worklogs for task " + taskId);
+                    out.println(author == null
+                            ? "No worklogs for task " + taskId
+                            : "No worklogs by " + author + " for task " + taskId);
                 } else {
                     for (Worklog w : worklogs) {
                         out.println(w.timestamp() + " | " + w.durationMinutes() + " min | " + w.author() + (w.description().isEmpty() ? "" : " | " + w.description()));
                     }
-                    out.println("Total: " + task.getTotalRecordedMinutes() + " min");
+                    long total = worklogs.stream().mapToLong(Worklog::durationMinutes).sum();
+                    out.println("Total: " + total + " min");
                 }
             }
             

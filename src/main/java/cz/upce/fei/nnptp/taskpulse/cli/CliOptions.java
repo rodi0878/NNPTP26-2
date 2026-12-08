@@ -55,6 +55,15 @@ final class CliOptions {
         return options;
     }
 
+    void requireOnly(String command, String... supportedOptions) {
+        Set<String> supported = Set.of(supportedOptions);
+        for (String name : values.keySet()) {
+            if (!supported.contains(name)) {
+                throw new IllegalArgumentException("Unknown option for " + command + ": " + name);
+            }
+        }
+    }
+
     boolean has(String name) {
         return values.containsKey(name);
     }

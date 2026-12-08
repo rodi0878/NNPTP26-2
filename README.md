@@ -42,6 +42,16 @@ Overdue:     1
 Recorded:    45 min
 ```
 
+## Worklog list filter
+
+```text
+worklog list <task-id> [--author <author>]
+```
+
+With `--author`, only worklogs recorded by that author are listed and the
+`Total` line sums only those records. The author name is matched ignoring case
+and surrounding spaces; a blank author is rejected.
+
 ## Task creation options
 
 ```text
