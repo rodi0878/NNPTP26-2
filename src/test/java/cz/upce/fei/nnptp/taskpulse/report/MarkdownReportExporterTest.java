@@ -167,6 +167,37 @@ class MarkdownReportExporterTest {
     }
 
     @Test
+    void escapesMarkdownFormattingInTaskTitles() {
+        Project project = new Project("Course");
+        Task task = new Task(project.getId(), "*urgent* fix_me_now `code` ~~old~~ [link](x) C:\\temp");
+
+        String report = exporter.export(project, List.of(task), asOfDate);
+
+        assertThat(report).contains("| " + task.getId()
+                + " | \\*urgent\\* fix\\_me\\_now \\`code\\` \\~\\~old\\~\\~ \\[link\\](x) C:\\\\temp |");
+    }
+
+    @Test
+    void escapesMarkdownFormattingInProjectNameAndDescription() {
+        Project project = new Project("**Team** _A_", "See [docs](x) and `notes`");
+
+        String report = exporter.export(project, List.of(), asOfDate);
+
+        assertThat(report.lines()).contains(
+                "# Project Summary: \\*\\*Team\\*\\* \\_A\\_",
+                "- **Description:** See \\[docs\\](x) and \\`notes\\`");
+    }
+
+    @Test
+    void keepsTrailingHashInProjectNameHeading() {
+        Project project = new Project("Bug #");
+
+        String report = exporter.export(project, List.of(), asOfDate);
+
+        assertThat(report.lines()).contains("# Project Summary: Bug \\#");
+    }
+
+    @Test
     void exportDoesNotMutateProjectOrTasks() {
         UUID projectId = UUID.randomUUID();
         Project project = new Project(projectId, "Stable", "unchanged");

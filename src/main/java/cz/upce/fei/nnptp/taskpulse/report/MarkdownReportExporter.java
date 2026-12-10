@@ -124,15 +124,26 @@ public final class MarkdownReportExporter implements ReportExporter {
      */
     static String escapeCell(String value) {
         return escapeInline(value)
-                .replace("\\", "\\\\")
                 .replace("|", "\\|");
     }
 
+    /**
+     * Keeps user text literal: Markdown formatting characters, HTML tags and
+     * entities are escaped and line breaks are replaced with spaces.
+     */
     static String escapeInline(String value) {
         if (value == null || value.isEmpty()) {
             return "";
         }
         return value
+                .replace("\\", "\\\\")
+                .replace("*", "\\*")
+                .replace("_", "\\_")
+                .replace("`", "\\`")
+                .replace("~", "\\~")
+                .replace("[", "\\[")
+                .replace("]", "\\]")
+                .replace("#", "\\#")
                 .replace("&", "&amp;")
                 .replace("<", "&lt;")
                 .replace(">", "&gt;")
