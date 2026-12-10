@@ -30,6 +30,21 @@ class CliOptionsTest {
                 .withMessage("Unknown option: --prioirty");
     }
 
+    @Test
+    void requireOnlyAcceptsSupportedOptions() {
+        CliOptions options = CliOptions.parse(List.of("--author", "Alice"), 0);
+        options.requireOnly("worklog list", "--author");
+        assertThat(options.get("--author")).isEqualTo("Alice");
+    }
+
+    @Test
+    void requireOnlyRejectsKnownButUnsupportedOption() {
+        CliOptions options = CliOptions.parse(List.of("--author", "Alice", "--project", "abc"), 0);
+        assertThatIllegalArgumentException()
+                .isThrownBy(() -> options.requireOnly("worklog list", "--author"))
+                .withMessage("Unknown option for worklog list: --project");
+    }
+
     static Stream<String> valueOptions() {
         return Stream.of("--project", "--state", "--priority", "--label", "--search",
                 "--sort", "--from", "--to", "--author", "--desc");
