@@ -1,5 +1,7 @@
 package cz.upce.fei.nnptp.taskpulse.cli;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import cz.upce.fei.nnptp.taskpulse.domain.Priority;
 import cz.upce.fei.nnptp.taskpulse.domain.Project;
 import cz.upce.fei.nnptp.taskpulse.domain.Task;
@@ -135,6 +137,28 @@ class ReportExportCliTest {
         String content = Files.readString(file, StandardCharsets.UTF_8);
         assertThat(content).contains("\"name\": \"Cesky projekt\"", "\"tasks\": []");
         assertThat(stdout()).contains("Report exported to: " + file);
+        assertThat(stderr()).isEmpty();
+    }
+
+    @Test
+    void exportedJsonFileCanBeParsedAsUtf8Json() throws Exception {
+        Project czech = projects.createProject("Český \"projekt\"", "Řádek 1\nŘádek 2");
+        Task task = tasks.createTask(czech.getId(), "Úkol 🐎", "", Priority.HIGH, 30, TODAY.minusDays(1));
+        tasks.transitionTask(task.getId(), TaskState.IN_PROGRESS);
+        tasks.logWork(task.getId(), 45, "Developer", "");
+        Path file = directory.resolve("zpráva.json");
+
+        cli.executeLine("report export " + czech.getId() + " --format json --output \"" + file + "\"");
+
+        JsonNode report = new ObjectMapper().readTree(file.toFile());
+        assertThat(report.path("project").path("name").textValue()).isEqualTo("Český \"projekt\"");
+        assertThat(report.path("project").path("description").textValue()).isEqualTo("Řádek 1\nŘádek 2");
+        assertThat(report.path("metrics").path("overdueCount").longValue()).isEqualTo(1);
+        assertThat(report.path("metrics").path("totalVarianceMinutes").longValue()).isEqualTo(15);
+        JsonNode parsedTask = report.path("tasks").get(0);
+        assertThat(parsedTask.path("id").textValue()).isEqualTo(task.getId().toString());
+        assertThat(parsedTask.path("title").textValue()).isEqualTo("Úkol 🐎");
+        assertThat(parsedTask.path("recordedMinutes").longValue()).isEqualTo(45);
         assertThat(stderr()).isEmpty();
     }
 
