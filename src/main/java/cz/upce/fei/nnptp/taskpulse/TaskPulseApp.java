@@ -68,6 +68,7 @@ public class TaskPulseApp {
                         projectService,
                         taskService,
                         workspaceBackup,
+                        unitOfWork::saveChanges,
                         System.out,
                         System.err
                 );

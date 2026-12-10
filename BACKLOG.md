@@ -28,6 +28,7 @@ This is the single progress-tracking list for proposed fixes, refactoring, featu
 - [x] **FEATURE-003 — Add task list sorting and date filters**: Support `--sort title|priority|duedate`, `--from <date>`, `--to <date>`, and `--overdue` in `task list`.
 - [ ] **FEATURE-004 — Highlight tasks over estimate**: Add a CLI view or `task list --exceeded` option for tasks whose recorded time exceeds their estimate.
 - [x] **FEATURE-005 — Back up and restore a workspace**: Add commands to export a workspace as a compressed archive or import an external CSV bundle.
+- [x] **FEATURE-006 — Save each successful command immediately**: Persist every successful mutating command before its success message is printed, and report a failed save as an error (FR-07 persistence lifecycle).
 
 ## Tests
 

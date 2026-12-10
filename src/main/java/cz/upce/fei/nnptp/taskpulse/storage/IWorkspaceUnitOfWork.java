@@ -12,6 +12,8 @@ public interface IWorkspaceUnitOfWork extends AutoCloseable {
 
     WorkspaceChangeSet changes();
 
+    void saveChanges();
+
     void commit();
 
     void rollback();

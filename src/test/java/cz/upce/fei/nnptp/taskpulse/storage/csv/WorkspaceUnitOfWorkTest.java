@@ -15,6 +15,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -152,6 +153,76 @@ class WorkspaceUnitOfWorkTest {
         }
 
         assertThat(Files.isRegularFile(missingFile)).isTrue();
+    }
+
+    @Test
+    void saveChangesPersistsAndKeepsUnitOfWorkActive() {
+        CsvStorageManager storage = new CsvStorageManager(workspace);
+
+        try (IWorkspaceUnitOfWork unitOfWork = storage.openUnitOfWork()) {
+            unitOfWork.projects().save(new Project("First"));
+            unitOfWork.saveChanges();
+
+            assertThat(loadProjectNames(storage)).containsExactly("First");
+            assertThat(unitOfWork.hasChanges()).isFalse();
+
+            unitOfWork.projects().save(new Project("Second"));
+            unitOfWork.saveChanges();
+        }
+
+        assertThat(loadProjectNames(storage)).containsExactlyInAnyOrder("First", "Second");
+    }
+
+    @Test
+    void saveChangesWithoutChangesDoesNotReplaceStorage() {
+        CsvStorageManager storage = new CsvStorageManager(workspace);
+        try (IWorkspaceUnitOfWork unitOfWork = storage.openUnitOfWork()) {
+            unitOfWork.projects().save(new Project("Original"));
+            unitOfWork.commit();
+        }
+
+        CountingFileOperations operations = new CountingFileOperations();
+        try (IWorkspaceUnitOfWork unitOfWork = new CsvStorageManager(workspace, operations).openUnitOfWork()) {
+            unitOfWork.projects().findAll();
+            unitOfWork.saveChanges();
+        }
+
+        assertThat(operations.moveCount).isZero();
+    }
+
+    @Test
+    void failedSaveRevertsToLastSavePointAndStaysActive() {
+        CsvStorageManager storage = new CsvStorageManager(workspace);
+        try (IWorkspaceUnitOfWork unitOfWork = storage.openUnitOfWork()) {
+            unitOfWork.projects().save(new Project("Original"));
+            unitOfWork.commit();
+        }
+
+        CsvStorageManager failingStorage = new CsvStorageManager(workspace, new FailSecondMoveFileOperations());
+        try (IWorkspaceUnitOfWork unitOfWork = failingStorage.openUnitOfWork()) {
+            Project project = unitOfWork.projects().findAll().get(0);
+            project.setName("Changed");
+            unitOfWork.tasks().save(new Task(project.getId(), "Unsaved"));
+
+            assertThatThrownBy(unitOfWork::saveChanges)
+                    .isInstanceOf(StorageException.class)
+                    .hasMessageStartingWith("Changes could not be saved and were reverted");
+
+            assertThat(unitOfWork.projects().findAll()).extracting(Project::getName).containsExactly("Original");
+            assertThat(unitOfWork.tasks().findAll()).isEmpty();
+            assertThat(unitOfWork.hasChanges()).isFalse();
+
+            unitOfWork.projects().save(new Project("Added later"));
+            unitOfWork.saveChanges();
+        }
+
+        assertThat(loadProjectNames(storage)).containsExactlyInAnyOrder("Original", "Added later");
+    }
+
+    private static List<String> loadProjectNames(CsvStorageManager storage) {
+        try (IWorkspaceUnitOfWork unitOfWork = storage.openUnitOfWork()) {
+            return unitOfWork.projects().findAll().stream().map(Project::getName).toList();
+        }
     }
 
     private static class CountingFileOperations extends WorkspaceFileOperations {

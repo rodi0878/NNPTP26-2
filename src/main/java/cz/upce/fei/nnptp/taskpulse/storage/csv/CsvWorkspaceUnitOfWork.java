@@ -2,6 +2,7 @@ package cz.upce.fei.nnptp.taskpulse.storage.csv;
 
 import cz.upce.fei.nnptp.taskpulse.storage.IWorkspaceUnitOfWork;
 import cz.upce.fei.nnptp.taskpulse.storage.ProjectRepository;
+import cz.upce.fei.nnptp.taskpulse.storage.StorageException;
 import cz.upce.fei.nnptp.taskpulse.storage.TaskRepository;
 import cz.upce.fei.nnptp.taskpulse.storage.WorkspaceChangeSet;
 
@@ -15,7 +16,7 @@ final class CsvWorkspaceUnitOfWork implements IWorkspaceUnitOfWork {
     private final TaskRepository taskRepository;
     private final WorkspaceSnapshotFactory snapshotFactory;
     private final WorkspaceChangeDetector changeDetector;
-    private final WorkspaceSnapshot originalSnapshot;
+    private WorkspaceSnapshot originalSnapshot;
 
     private WorkspaceUnitOfWorkState state;
 
@@ -58,6 +59,23 @@ final class CsvWorkspaceUnitOfWork implements IWorkspaceUnitOfWork {
         requireActive();
         WorkspaceSnapshot currentSnapshot = snapshotFactory.create(projectRepository, taskRepository);
         return changeDetector.detect(originalSnapshot, currentSnapshot);
+    }
+
+    @Override
+    public void saveChanges() {
+        requireActive();
+        if (!hasChanges()) {
+            return;
+        }
+
+        try {
+            storageManager.commitAtomically(projectRepository, taskRepository);
+        } catch (RuntimeException exception) {
+            storageManager.restoreRepositories(originalSnapshot, projectRepository, taskRepository);
+            throw new StorageException(
+                    "Changes could not be saved and were reverted: " + exception.getMessage(), exception);
+        }
+        originalSnapshot = snapshotFactory.create(projectRepository, taskRepository);
     }
 
     @Override

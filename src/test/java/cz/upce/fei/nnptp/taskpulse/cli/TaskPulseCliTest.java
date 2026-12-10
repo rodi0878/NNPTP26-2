@@ -8,6 +8,8 @@ import cz.upce.fei.nnptp.taskpulse.service.ProjectService;
 import cz.upce.fei.nnptp.taskpulse.service.TaskService;
 import cz.upce.fei.nnptp.taskpulse.storage.InMemoryProjectRepository;
 import cz.upce.fei.nnptp.taskpulse.storage.InMemoryTaskRepository;
+import cz.upce.fei.nnptp.taskpulse.storage.StorageException;
+import cz.upce.fei.nnptp.taskpulse.storage.csv.WorkspaceBackup;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -18,10 +20,12 @@ import java.io.ByteArrayOutputStream;
 import java.io.PrintStream;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.Locale;
 import java.util.List;
 import java.util.Scanner;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -748,5 +752,66 @@ class TaskPulseCliTest {
         taskService.logWork(task.getId(), 20, "Dev", "");
         taskService.logWork(task.getId(), 25, "Dev", "");
         return task;
+    }
+
+    @Test
+    void commandOutputIsPrintedOnlyAfterChangesArePersisted() {
+        List<String> outputWhenPersisting = new ArrayList<>();
+        TaskPulseCli persistingCli = cliWithPersistence(() -> outputWhenPersisting.add(outContent.toString()));
+
+        persistingCli.executeLine("project add Course");
+
+        assertThat(outputWhenPersisting).singleElement().asString().doesNotContain("Project created");
+        assertThat(outContent.toString()).contains("Project created:");
+    }
+
+    @Test
+    void failedPersistenceIsReportedInsteadOfSuccess() {
+        TaskPulseCli persistingCli = cliWithPersistence(() -> {
+            throw new StorageException("Changes could not be saved and were reverted: disk full");
+        });
+
+        boolean continueRunning = persistingCli.executeLine("project add Course");
+
+        assertThat(continueRunning).isTrue();
+        assertThat(outContent.toString()).doesNotContain("Project created");
+        assertThat(errContent.toString()).contains("Error: Changes could not be saved and were reverted: disk full");
+    }
+
+    @Test
+    void failedCommandIsNotPersisted() {
+        AtomicInteger persistCount = new AtomicInteger();
+        TaskPulseCli persistingCli = cliWithPersistence(persistCount::incrementAndGet);
+
+        persistingCli.executeLine("task transition not-a-uuid DONE");
+
+        assertThat(persistCount).hasValue(0);
+        assertThat(errContent.toString()).contains("Invalid argument:");
+    }
+
+    @Test
+    void deleteConfirmationPromptIsShownBeforeChangesArePersisted() {
+        List<String> outputWhenPersisting = new ArrayList<>();
+        TaskPulseCli persistingCli = cliWithPersistence(() -> outputWhenPersisting.add(outContent.toString()));
+        Project project = projectService.createProject("Course", "");
+        Task task = taskService.createTask(project.getId(), "Remove me", "", Priority.MEDIUM, null, null);
+
+        persistingCli.runInteractive(new Scanner("task delete " + task.getId() + "\ny\n"));
+
+        assertThat(outputWhenPersisting).last().asString()
+                .contains("Delete task " + task.getId())
+                .doesNotContain("Task deleted");
+        assertThat(outContent.toString()).contains("Task deleted: " + task.getId());
+    }
+
+    private TaskPulseCli cliWithPersistence(Runnable persistChanges) {
+        InMemoryProjectRepository projectRepo = new InMemoryProjectRepository();
+        InMemoryTaskRepository taskRepo = new InMemoryTaskRepository();
+        projectService = new ProjectService(projectRepo, taskRepo);
+        taskService = new TaskService(taskRepo, projectRepo);
+        return new TaskPulseCli(projectService, taskService, new WorkspaceBackup(projectRepo, taskRepo),
+                persistChanges,
+                new PrintStream(outContent, true, StandardCharsets.UTF_8),
+                new PrintStream(errContent, true, StandardCharsets.UTF_8));
     }
 }

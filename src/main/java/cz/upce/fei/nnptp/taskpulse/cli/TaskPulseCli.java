@@ -4,7 +4,9 @@ import cz.upce.fei.nnptp.taskpulse.service.ProjectService;
 import cz.upce.fei.nnptp.taskpulse.service.TaskService;
 import cz.upce.fei.nnptp.taskpulse.storage.csv.WorkspaceBackup;
 
+import java.io.ByteArrayOutputStream;
 import java.io.PrintStream;
+import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -19,6 +21,9 @@ public class TaskPulseCli {
     private final PrintStream out;
     private final PrintStream err;
     private final CliErrorHandler errorHandler;
+    private final ByteArrayOutputStream pendingOutput = new ByteArrayOutputStream();
+    private final PrintStream commandOut = new PrintStream(pendingOutput, true, StandardCharsets.UTF_8);
+    private final Runnable persistChanges;
     private Scanner input;
 
     public TaskPulseCli(ProjectService projectService, TaskService taskService, PrintStream out, PrintStream err) {
@@ -27,16 +32,22 @@ public class TaskPulseCli {
 
     public TaskPulseCli(ProjectService projectService, TaskService taskService, PrintStream out, PrintStream err,
                         Clock clock) {
+        this(projectService, taskService, out, err, clock, () -> { });
+    }
+
+    private TaskPulseCli(ProjectService projectService, TaskService taskService, PrintStream out, PrintStream err,
+                         Clock clock, Runnable persistChanges) {
         Objects.requireNonNull(projectService, "ProjectService must not be null");
         Objects.requireNonNull(taskService, "TaskService must not be null");
         Objects.requireNonNull(clock, "Clock must not be null");
         this.out = Objects.requireNonNull(out, "out must not be null");
         this.err = Objects.requireNonNull(err, "err must not be null");
+        this.persistChanges = Objects.requireNonNull(persistChanges, "persistChanges must not be null");
         this.errorHandler = new CliErrorHandler(this.err);
-        handlers.put("project", new ProjectCliHandler(projectService, taskService, this::readLine, out, err));
-        handlers.put("task", new TaskCliHandler(projectService, taskService, this::readLine, out, err));
-        handlers.put("worklog", new WorklogCliHandler(taskService, out, err));
-        handlers.put("report", new ReportCliHandler(projectService, taskService, out, err, clock));
+        handlers.put("project", new ProjectCliHandler(projectService, taskService, this::readLine, commandOut, err));
+        handlers.put("task", new TaskCliHandler(projectService, taskService, this::readLine, commandOut, err));
+        handlers.put("worklog", new WorklogCliHandler(taskService, commandOut, err));
+        handlers.put("report", new ReportCliHandler(projectService, taskService, commandOut, err, clock));
     }
 
     public TaskPulseCli(ProjectService projectService, TaskService taskService) {
@@ -46,9 +57,14 @@ public class TaskPulseCli {
 
     public TaskPulseCli(ProjectService projectService, TaskService taskService,
                         WorkspaceBackup backup, PrintStream out, PrintStream err) {
-        this(projectService, taskService, out, err);
+        this(projectService, taskService, backup, () -> { }, out, err);
+    }
+
+    public TaskPulseCli(ProjectService projectService, TaskService taskService, WorkspaceBackup backup,
+                        Runnable persistChanges, PrintStream out, PrintStream err) {
+        this(projectService, taskService, out, err, Clock.systemDefaultZone(), persistChanges);
         this.input = new Scanner(System.in);
-        handlers.put("workspace", new WorkspaceCliHandler(backup, out));
+        handlers.put("workspace", new WorkspaceCliHandler(backup, commandOut));
     }
 
     public void runInteractive(Scanner scanner) {
@@ -92,25 +108,42 @@ public class TaskPulseCli {
             return false;
         }
 
+        if (command.equals("help")) {
+            printHelp();
+            return true;
+        }
+        CliCommandHandler handler = handlers.get(command);
+        if (handler == null) {
+            err.println("Unknown command: '" + command + "'. Type 'help' for available commands.");
+            return true;
+        }
+
         try {
-            switch (command) {
-                case "help" -> printHelp();
-                default -> {
-                    CliCommandHandler handler = handlers.get(command);
-                    if (handler == null) {
-                        err.println("Unknown command: '" + command + "'. Type 'help' for available commands.");
-                    } else {
-                        handler.handle(tokens.subList(1, tokens.size()));
-                    }
-                }
-            }
+            handler.handle(tokens.subList(1, tokens.size()));
         } catch (Exception e) {
+            flushPendingOutput();
+            errorHandler.handle(e);
+            return true;
+        }
+
+        try {
+            persistChanges.run();
+            flushPendingOutput();
+        } catch (Exception e) {
+            pendingOutput.reset();
             errorHandler.handle(e);
         }
         return true;
     }
 
+    private void flushPendingOutput() {
+        out.print(pendingOutput.toString(StandardCharsets.UTF_8));
+        out.flush();
+        pendingOutput.reset();
+    }
+
     private String readLine() {
+        flushPendingOutput();
         return input != null && input.hasNextLine() ? input.nextLine() : null;
     }
 

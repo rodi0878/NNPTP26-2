@@ -30,6 +30,7 @@ import java.nio.file.Files;
 import java.nio.file.attribute.FileTime;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -183,6 +184,51 @@ class TaskPulseAppTest {
 
         TaskPulseApp.run(new String[] { "project", "list" }, dataDir);
         assertThat(Files.getLastModifiedTime(projectsFile)).isEqualTo(originalTime);
+    }
+
+    @Test
+    void interactiveCommandIsPersistedBeforeNextCommandIsRead() {
+        List<List<String>> persistedBeforeEachRead = new ArrayList<>();
+        InputStream stdin = new InputStream() {
+            private final byte[] firstLine = "project add Course\n".getBytes(StandardCharsets.UTF_8);
+            private boolean firstLineSent;
+
+            @Override
+            public int read() {
+                throw new UnsupportedOperationException();
+            }
+
+            @Override
+            public int read(byte[] buffer, int offset, int length) {
+                if (!firstLineSent) {
+                    firstLineSent = true;
+                    System.arraycopy(firstLine, 0, buffer, offset, firstLine.length);
+                    return firstLine.length;
+                }
+                persistedBeforeEachRead.add(persistedProjectNames());
+                return -1;
+            }
+        };
+
+        InputStream originalIn = System.in;
+        try {
+            System.setIn(stdin);
+            TaskPulseApp.run(new String[0], dataDir);
+        } finally {
+            System.setIn(originalIn);
+        }
+
+        assertThat(persistedBeforeEachRead).isNotEmpty();
+        assertThat(persistedBeforeEachRead.getFirst()).containsExactly("Course");
+    }
+
+    private List<String> persistedProjectNames() {
+        if (!Files.exists(dataDir.resolve("projects.csv"))) {
+            return List.of();
+        }
+        try (IWorkspaceUnitOfWork unitOfWork = new CsvStorageManager(dataDir).openUnitOfWork()) {
+            return unitOfWork.projects().findAll().stream().map(Project::getName).toList();
+        }
     }
 
     private Project onlyProject() {

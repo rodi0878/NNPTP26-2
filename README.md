@@ -12,6 +12,16 @@ Escaped quotes inside a quoted argument are treated as text, not closing quotes.
 `project add` and `project edit` reject extra arguments, so an unquoted name such as
 `project add My new project` prints usage instead of creating a project.
 
+## Saving data
+
+Data is stored in `.taskpulse` in the current working directory. Every command that
+changes data is saved as soon as it succeeds, both for one-shot commands passed as
+arguments and in the interactive session, so changes survive even if the session is
+ended without `exit`. The success message is printed only after the data is saved.
+If saving fails, an `Error: Changes could not be saved and were reverted: ...`
+message is shown instead and the change is undone in the running session. Read-only
+commands such as `project list` do not write any files.
+
 ## CLI option values
 
 For `task list`, `task add` and `worklog log`, use `--option=value` when a value
@@ -96,11 +106,11 @@ workspace import "backup.zip"
 workspace import "external-csv-directory"
 ```
 
-Export writes a compressed ZIP snapshot of the current session, including unsaved
-changes. The destination must not already exist; its parent directory must exist.
+Export writes a compressed ZIP snapshot of the current workspace.
+The destination must not already exist; its parent directory must exist.
 Import **replaces the entire current workspace**, rather than merging records.
-Back up your current workspace first. Imported changes are saved to `.taskpulse`
-when the application exits, like other commands.
+Back up your current workspace first. Imported data is saved to `.taskpulse`
+as soon as the import succeeds, like other commands.
 
 A bundle must contain `projects.csv`, `tasks.csv`, and `worklogs.csv` at its root,
 using the same UTF-8 headers and column order as TaskPulse's CSV storage. Include
