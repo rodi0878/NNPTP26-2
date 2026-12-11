@@ -4,6 +4,7 @@ import cz.upce.fei.nnptp.taskpulse.domain.Priority;
 import cz.upce.fei.nnptp.taskpulse.domain.Task;
 import cz.upce.fei.nnptp.taskpulse.domain.TaskState;
 import cz.upce.fei.nnptp.taskpulse.domain.Worklog;
+import cz.upce.fei.nnptp.taskpulse.domain.exception.ValidationException;
 import org.junit.jupiter.api.Test;
 
 import java.time.LocalDate;
@@ -66,6 +67,31 @@ class ProjectSummaryTest {
         assertThatThrownBy(() -> ProjectSummary.of(null, TODAY)).isInstanceOf(NullPointerException.class);
         assertThatThrownBy(() -> ProjectSummary.of(List.of(), null)).isInstanceOf(NullPointerException.class);
         assertThatThrownBy(() -> new ProjectSummary(null, 0, 0)).isInstanceOf(NullPointerException.class);
+    }
+
+    @Test
+    void rejectsRecordedMinutesOverflowAcrossTasks() {
+        List<Task> tasks = List.of(
+                task(TaskState.IN_PROGRESS, null, Long.MAX_VALUE),
+                task(TaskState.IN_PROGRESS, null, 1)
+        );
+
+        assertThatThrownBy(() -> ProjectSummary.of(tasks, TODAY))
+                .isInstanceOf(ValidationException.class)
+                .hasMessageContaining("total recorded minutes");
+    }
+
+    @Test
+    void acceptsMaximumRecordedMinutesAcrossTasks() {
+        List<Task> tasks = List.of(
+                task(TaskState.IN_PROGRESS, null, Long.MAX_VALUE - 1),
+                task(TaskState.IN_PROGRESS, null, 1)
+        );
+
+        ProjectSummary summary = ProjectSummary.of(tasks, TODAY);
+
+        assertThat(summary.totalRecordedMinutes())
+                .isEqualTo(Long.MAX_VALUE);
     }
 
     private static Task task(TaskState state, LocalDate dueDate, long... worklogMinutes) {

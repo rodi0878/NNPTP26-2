@@ -2,6 +2,7 @@ package cz.upce.fei.nnptp.taskpulse.service;
 
 import cz.upce.fei.nnptp.taskpulse.domain.Task;
 import cz.upce.fei.nnptp.taskpulse.domain.TaskState;
+import cz.upce.fei.nnptp.taskpulse.domain.exception.ValidationException;
 
 import java.time.LocalDate;
 import java.util.Collection;
@@ -32,7 +33,14 @@ public record ProjectSummary(Map<TaskState, Long> taskCountByState, long overdue
             if (task.isOverdue(today)) {
                 overdue++;
             }
-            recordedMinutes += task.getTotalRecordedMinutes();
+            try {
+                recordedMinutes = Math.addExact(
+                        recordedMinutes, task.getTotalRecordedMinutes());
+            } catch (ArithmeticException e) {
+                throw new ValidationException(
+                        "Project total recorded minutes exceed the supported maximum of "
+                                + Long.MAX_VALUE + " minutes");
+            }
         }
         return new ProjectSummary(counts, overdue, recordedMinutes);
     }
