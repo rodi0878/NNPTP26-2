@@ -15,7 +15,7 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -26,18 +26,19 @@ import java.util.UUID;
 import java.util.function.Consumer;
 
 /**
- * Persists a workspace as CSV files. Row conversion is delegated to {@link CsvEntityMapper} implementations;
- * this class is responsible for file I/O and for validating relationships between entities.
+ * Persists a workspace as CSV files. Row conversion is delegated to
+ * {@link CsvEntityMapper} implementations; this class is responsible for file
+ * I/O and for validating relationships between entities.
  */
 public class CsvStorageManager {
+
     private static final String UTF8_BOM = "\uFEFF";
 
     private final Path dataDirectory;
     private final ProjectCsvMapper projectMapper = new ProjectCsvMapper();
     private final TaskCsvMapper taskMapper = new TaskCsvMapper();
     private final WorklogCsvMapper worklogMapper = new WorklogCsvMapper();
-    private final WorkspaceSnapshotFactory snapshotFactory =
-            new WorkspaceSnapshotFactory(projectMapper, taskMapper, worklogMapper);
+    private final WorkspaceSnapshotFactory snapshotFactory = new WorkspaceSnapshotFactory(projectMapper, taskMapper, worklogMapper);
     private final WorkspaceChangeDetector changeDetector = new WorkspaceChangeDetector();
     private final WorkspaceFileOperations fileOperations;
 
@@ -46,37 +47,22 @@ public class CsvStorageManager {
     }
 
     CsvStorageManager(
-        Path dataDirectory,
-        WorkspaceFileOperations fileOperations
+            Path dataDirectory,
+            WorkspaceFileOperations fileOperations
     ) {
-        this.dataDirectory = Objects.requireNonNull(
-                dataDirectory,
-                "Data directory must not be null"
-        ).toAbsolutePath().normalize();
-
-        this.fileOperations = Objects.requireNonNull(
-                fileOperations,
-                "File operations must not be null"
-        );
+        this.dataDirectory = Objects.requireNonNull(dataDirectory, "Data directory must not be null").toAbsolutePath().normalize();
+        this.fileOperations = Objects.requireNonNull(fileOperations, "File operations must not be null");
     }
 
-    private record LoadedWorkspace(ProjectRepository projectRepository, TaskRepository taskRepository) {}
+    private record LoadedWorkspace(ProjectRepository projectRepository, TaskRepository taskRepository) {
+
+    }
 
     public IWorkspaceUnitOfWork openUnitOfWork() {
         LoadedWorkspace workspace = loadWorkspace();
-        WorkspaceSnapshot originalSnapshot = snapshotFactory.create(
-                workspace.projectRepository(),
-                workspace.taskRepository()
-        );
+        WorkspaceSnapshot originalSnapshot = snapshotFactory.create(workspace.projectRepository(), workspace.taskRepository());
 
-        return new CsvWorkspaceUnitOfWork(
-                this,
-                workspace.projectRepository(),
-                workspace.taskRepository(),
-                snapshotFactory,
-                changeDetector,
-                originalSnapshot
-        );
+        return new CsvWorkspaceUnitOfWork(this, workspace.projectRepository(), workspace.taskRepository(), snapshotFactory, changeDetector, originalSnapshot);
     }
 
     private LoadedWorkspace loadWorkspace() {
@@ -124,18 +110,9 @@ public class CsvStorageManager {
         return new LoadedWorkspace(projectRepo, taskRepo);
     }
 
-    void commitAtomically(
-        ProjectRepository projectRepository,
-        TaskRepository taskRepository
-    ) {
-        Objects.requireNonNull(
-                projectRepository,
-                "Project repository must not be null"
-        );
-        Objects.requireNonNull(
-                taskRepository,
-                "Task repository must not be null"
-        );
+    void commitAtomically(ProjectRepository projectRepository, TaskRepository taskRepository) {
+        Objects.requireNonNull(projectRepository, "Project repository must not be null");
+        Objects.requireNonNull(taskRepository, "Task repository must not be null");
 
         Path stagingDirectory = siblingDirectory("stage");
         Path backupDirectory = siblingDirectory("backup");
@@ -144,89 +121,55 @@ public class CsvStorageManager {
         boolean newWorkspaceActivated = false;
 
         try {
-            writeWorkspace(
-                    stagingDirectory,
-                    projectRepository,
-                    taskRepository
-            );
-
+            writeWorkspace(stagingDirectory, projectRepository, taskRepository);
             validateWorkspace(stagingDirectory);
 
             if (Files.exists(dataDirectory)) {
-                fileOperations.moveAtomically(
-                        dataDirectory,
-                        backupDirectory
-                );
+                fileOperations.moveAtomically(dataDirectory, backupDirectory);
                 liveWorkspaceMoved = true;
             }
 
-            fileOperations.moveAtomically(
-                    stagingDirectory,
-                    dataDirectory
-            );
+            fileOperations.moveAtomically(stagingDirectory, dataDirectory);
             newWorkspaceActivated = true;
         } catch (Exception commitFailure) {
-            StorageException failure = asStorageException(
-                    "Failed to commit workspace atomically",
-                    commitFailure
-            );
-
-            try {
-                fileOperations.deleteDirectoryIfExists(
-                        stagingDirectory
-                );
-
-                if (liveWorkspaceMoved
-                        && !newWorkspaceActivated) {
-
-                    fileOperations.deleteDirectoryIfExists(
-                            dataDirectory
-                    );
-
-                    fileOperations.moveAtomically(
-                            backupDirectory,
-                            dataDirectory
-                    );
-                }
-            } catch (Exception rollbackFailure) {
-                failure.addSuppressed(rollbackFailure);
-            }
-
+            StorageException failure = asStorageException("Failed to commit workspace atomically", commitFailure);
+            rollbackCommit(stagingDirectory, liveWorkspaceMoved, newWorkspaceActivated, backupDirectory, failure);
             throw failure;
         }
 
+        cleanupBackup(backupDirectory);
+    }
+
+    private void rollbackCommit(Path stagingDirectory, boolean liveWorkspaceMoved, boolean newWorkspaceActivated, Path backupDirectory, StorageException failure) {
         try {
-            fileOperations.deleteDirectoryIfExists(
-                    backupDirectory
-            );
+            fileOperations.deleteDirectoryIfExists(stagingDirectory);
+            if (liveWorkspaceMoved && !newWorkspaceActivated) {
+                fileOperations.deleteDirectoryIfExists(dataDirectory);
+                fileOperations.moveAtomically(backupDirectory, dataDirectory);
+            }
+        } catch (Exception rollbackFailure) {
+            failure.addSuppressed(rollbackFailure);
+        }
+    }
+
+    private void cleanupBackup(Path backupDirectory) {
+        try {
+            fileOperations.deleteDirectoryIfExists(backupDirectory);
         } catch (IOException cleanupFailure) {
             throw new StorageException(
-                    "Workspace was committed, but its backup "
-                            + "could not be deleted: "
-                            + backupDirectory,
+                    "Workspace was committed, but its backup could not be deleted: " + backupDirectory,
                     cleanupFailure
             );
         }
     }
 
-    void restoreRepositories(
-            WorkspaceSnapshot snapshot,
-            ProjectRepository projectRepository,
-            TaskRepository taskRepository
-    ) {
+    void restoreRepositories(WorkspaceSnapshot snapshot, ProjectRepository projectRepository, TaskRepository taskRepository) {
         Objects.requireNonNull(snapshot, "Workspace snapshot must not be null");
         Objects.requireNonNull(projectRepository, "Project repository must not be null");
         Objects.requireNonNull(taskRepository, "Task repository must not be null");
 
-        taskRepository.findAll().stream()
-                .map(Task::getId)
-                .toList()
-                .forEach(taskRepository::deleteById);
-
-        projectRepository.findAll().stream()
-                .map(Project::getId)
-                .toList()
-                .forEach(projectRepository::deleteById);
+        taskRepository.findAll().stream().map(Task::getId).toList().forEach(taskRepository::deleteById);
+        projectRepository.findAll().stream().map(Project::getId).toList().forEach(projectRepository::deleteById);
 
         Map<UUID, Task> restoredTasks = new HashMap<>();
 
@@ -243,32 +186,22 @@ public class CsvStorageManager {
 
         for (List<List<String>> taskWorklogRows : snapshot.worklogRowsByTaskId().values()) {
             for (List<String> fields : taskWorklogRows) {
-                WorklogCsvMapper.TaskWorklog taskWorklog =
-                        worklogMapper.fromRecord(snapshotRecord(worklogMapper, fields));
+                WorklogCsvMapper.TaskWorklog taskWorklog = worklogMapper.fromRecord(snapshotRecord(worklogMapper, fields));
                 Task task = restoredTasks.get(taskWorklog.taskId());
                 if (task == null) {
-                    throw new StorageException(
-                            "Snapshot worklog references missing task: " + taskWorklog.taskId()
-                    );
+                    throw new StorageException("Snapshot worklog references missing task: " + taskWorklog.taskId());
                 }
                 task.restoreWorklog(taskWorklog.worklog());
             }
         }
     }
 
-    private void writeWorkspace(
-            Path targetDirectory,
-            ProjectRepository projectRepository,
-            TaskRepository taskRepository
-    ) throws IOException {
+    private void writeWorkspace(Path targetDirectory, ProjectRepository projectRepository, TaskRepository taskRepository) throws IOException {
         Files.createDirectories(targetDirectory);
 
         List<Project> projects = projectRepository.findAll();
         List<Task> tasks = taskRepository.findAll();
-        Iterable<WorklogCsvMapper.TaskWorklog> worklogs = () -> tasks.stream()
-                .flatMap(task -> task.getWorklogs().stream()
-                        .map(worklog -> new WorklogCsvMapper.TaskWorklog(task.getId(), worklog)))
-                .iterator();
+        Iterable<WorklogCsvMapper.TaskWorklog> worklogs = () -> tasks.stream().flatMap(task -> task.getWorklogs().stream().map(worklog -> new WorklogCsvMapper.TaskWorklog(task.getId(), worklog))).iterator();
 
         writeAll(targetDirectory, projectMapper, projects);
         writeAll(targetDirectory, taskMapper, tasks);
@@ -286,19 +219,12 @@ public class CsvStorageManager {
             throw new StorageException("Workspace directory must have a parent: " + dataDirectory);
         }
 
-        String workspaceName =
-                dataDirectory.getFileName().toString();
+        String workspaceName = dataDirectory.getFileName().toString();
 
-        return parent.resolve(
-                workspaceName + "." + purpose + "-" + UUID.randomUUID()
-        );
+        return parent.resolve(workspaceName + "." + purpose + "-" + UUID.randomUUID());
     }
 
-    private <T> void readAll(
-            Path sourceDirectory,
-            CsvEntityMapper<T> mapper,
-            Consumer<T> consumer
-    ) {
+    private <T> void readAll(Path sourceDirectory, CsvEntityMapper<T> mapper, Consumer<T> consumer) {
         Path path = sourceDirectory.resolve(mapper.fileName());
         if (!Files.exists(path)) {
             return;
@@ -324,21 +250,15 @@ public class CsvStorageManager {
             throw new StorageException("Failed to load " + mapper.fileName() + ": " + e.getMessage(), e);
         }
     }
-    
-    private <T> void validateHeader(
-        CsvEntityMapper<T> mapper,
-        List<String> actualHeader
-    ) {
-        List<String> normalizedHeader =
-                new java.util.ArrayList<>(actualHeader);
+
+    private <T> void validateHeader(CsvEntityMapper<T> mapper, List<String> actualHeader) {
+        List<String> normalizedHeader = new ArrayList<>(actualHeader);
 
         for (int i = 0; i < normalizedHeader.size(); i++) {
             String column = normalizedHeader.get(i).trim();
 
             if (i == 0 && column.startsWith(UTF8_BOM)) {
-                column = column
-                        .substring(UTF8_BOM.length())
-                        .trim();
+                column = column.substring(UTF8_BOM.length()).trim();
             }
 
             normalizedHeader.set(i, column);
@@ -346,22 +266,11 @@ public class CsvStorageManager {
 
         if (!normalizedHeader.equals(mapper.columns())) {
             throw new StorageException(
-                    "Unsupported header in "
-                            + mapper.fileName()
-                            + ": expected '"
-                            + String.join(",", mapper.columns())
-                            + "' but found '"
-                            + String.join(",", normalizedHeader)
-                            + "'"
-            );
+                    "Unsupported header in " + mapper.fileName() + ": expected '" + String.join(",", mapper.columns()) + "' but found '" + String.join(",", normalizedHeader) + "'");
         }
     }
 
-    private <T> void writeAll(
-            Path targetDirectory,
-            CsvEntityMapper<T> mapper,
-            Iterable<T> values
-    ) throws IOException {
+    private <T> void writeAll(Path targetDirectory, CsvEntityMapper<T> mapper, Iterable<T> values) throws IOException {
         Path path = targetDirectory.resolve(mapper.fileName());
         try (BufferedWriter writer = Files.newBufferedWriter(path, StandardCharsets.UTF_8)) {
             writeLine(writer, mapper.columns());
