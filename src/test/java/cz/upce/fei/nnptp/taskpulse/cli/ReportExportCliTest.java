@@ -116,6 +116,20 @@ class ReportExportCliTest {
     }
 
     @Test
+    void exportsCsvToConsole() {
+        Task task = tasks.createTask(project.getId(), "Csv, task", "", Priority.LOW, 60, TODAY);
+        tasks.transitionTask(task.getId(), TaskState.IN_PROGRESS);
+        tasks.logWork(task.getId(), 15, "Developer", "");
+
+        cli.executeLine("report export " + project.getId() + " --format csv");
+
+        assertThat(stdout())
+                .startsWith("id,title,state,priority,dueDate,estimatedMinutes,recordedMinutes,varianceMinutes\n")
+                .contains(task.getId() + ",\"Csv, task\",IN_PROGRESS,LOW,2026-11-04,60,15,-45\n");
+        assertThat(stderr()).isEmpty();
+    }
+
+    @Test
     void writesUtf8MarkdownToQuotedPathAndAcceptsOptionsInEitherOrder() throws Exception {
         Path file = directory.resolve("prehled-projektu.md");
         cli.executeLine(commandMarkdown());
@@ -255,7 +269,7 @@ class ReportExportCliTest {
     void explainsCommandUsage(String command) {
         cli.executeLine(command);
         assertThat(stdout()).isEmpty();
-        assertThat(stderr()).contains("Usage: report export <project-id> --format <markdown|json>");
+        assertThat(stderr()).contains("Usage: report export <project-id> --format <markdown|json|csv>");
     }
 
     @Test
@@ -295,7 +309,7 @@ class ReportExportCliTest {
     void helpDocumentsFormatOutputAndOverwriteBehavior() {
         cli.executeLine("help");
         assertThat(stdout()).contains(
-                "report export <project-id> --format <markdown|json> [--output <file-path> [--overwrite]]",
+                "report export <project-id> --format <markdown|json|csv> [--output <file-path> [--overwrite]]",
                 "Existing files are replaced only with --overwrite");
     }
 

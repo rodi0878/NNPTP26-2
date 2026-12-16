@@ -2,6 +2,7 @@ package cz.upce.fei.nnptp.taskpulse.cli;
 
 import cz.upce.fei.nnptp.taskpulse.domain.Project;
 import cz.upce.fei.nnptp.taskpulse.domain.Task;
+import cz.upce.fei.nnptp.taskpulse.report.CsvReportExporter;
 import cz.upce.fei.nnptp.taskpulse.report.JsonReportExporter;
 import cz.upce.fei.nnptp.taskpulse.report.MarkdownReportExporter;
 import cz.upce.fei.nnptp.taskpulse.report.ReportExporter;
@@ -24,7 +25,7 @@ import java.util.Objects;
 import java.util.UUID;
 
 final class ReportCliHandler implements CliCommandHandler {
-    static final String USAGE = "report export <project-id> --format <markdown|json> [--output <file-path> [--overwrite]]";
+    static final String USAGE = "report export <project-id> --format <markdown|json|csv> [--output <file-path> [--overwrite]]";
 
     private final ProjectService projectService;
     private final TaskService taskService;
@@ -115,8 +116,9 @@ final class ReportCliHandler implements CliCommandHandler {
         return switch (format.strip().toLowerCase(Locale.ROOT)) {
             case "markdown" -> new MarkdownReportExporter();
             case "json" -> new JsonReportExporter();
+            case "csv" -> new CsvReportExporter();
             default -> throw new IllegalArgumentException(
-                    "Unsupported report format: " + format + ". Supported: markdown, json");
+                    "Unsupported report format: " + format + ". Supported: markdown, json, csv");
         };
     }
 }
