@@ -406,6 +406,27 @@ class TaskServiceTest {
         assertThat(worklog.timestamp()).isEqualTo(LocalDateTime.now(fixedClock));
     }
 
+    @Test
+    void deleteExistingTaskRemovesItFromRepository() {
+        Project project = projectService.createProject("Dev", "");
+        Task task = taskService.createTask(project.getId(), "To delete", "", Priority.MEDIUM, null, null);
+
+        taskService.deleteTask(task.getId());
+
+        assertThat(taskRepository.existsById(task.getId())).isFalse();
+        assertThatThrownBy(() -> taskService.getTask(task.getId()))
+                .isInstanceOf(ResourceNotFoundException.class);
+    }
+
+    @Test
+    void rejectDeletingNonExistentTask() {
+        UUID unknownTaskId = UUID.randomUUID();
+
+        assertThatThrownBy(() -> taskService.deleteTask(unknownTaskId))
+                .isInstanceOf(ResourceNotFoundException.class)
+                .hasMessageContaining("Task not found with id: " + unknownTaskId);
+    }
+
     private Task createInProgressTask() {
         Project project = projectService.createProject("Tracking", "");
         Task task = taskService.createTask(project.getId(), "Implement", "", Priority.MEDIUM, null, null);
