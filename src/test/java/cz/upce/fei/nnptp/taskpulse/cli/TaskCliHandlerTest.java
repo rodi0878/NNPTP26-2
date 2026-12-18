@@ -71,6 +71,18 @@ class TaskCliHandlerTest {
     }
 
     @Test
+    void updateRejectsDuplicateOptionsWithoutChangingTask() {
+        var task = tasks.createTask(projectId, "Original", "", Priority.MEDIUM, null, null);
+
+        assertThatThrownBy(() -> handler.handle(List.of("update", task.getId().toString(),
+                "--title", "First", "--TITLE", "Second")))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("Duplicate option: --title");
+
+        assertThat(tasks.getTask(task.getId()).getTitle()).isEqualTo("Original");
+    }
+
+    @Test
     void addDefaultsToMediumPriorityAndEmptyDescription() {
         handler.handle(List.of("ADD", projectId.toString(), "Implement"));
         var task = tasks.listTasks().get(0);

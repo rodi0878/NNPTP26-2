@@ -11,6 +11,7 @@ import java.io.PrintStream;
 import java.time.LocalDate;
 import java.time.format.DateTimeParseException;
 import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
@@ -90,6 +91,7 @@ final class TaskCliHandler implements CliCommandHandler {
                 Priority priority = existing.getPriority();
                 Integer estimate = existing.getEstimatedMinutes();
                 LocalDate dueDate = existing.getDueDate();
+                var seenOptions = new HashSet<String>();
                 for (int i = 2; i < args.size(); i += 2) {
                     String option = args.get(i).toLowerCase(Locale.ROOT);
                     if (!List.of("--title", "--description", "--priority", "--estimate", "--due").contains(option)) {
@@ -97,6 +99,9 @@ final class TaskCliHandler implements CliCommandHandler {
                     }
                     if (i + 1 >= args.size() || args.get(i + 1).startsWith("--")) {
                         throw new IllegalArgumentException("Missing value for " + option);
+                    }
+                    if (!seenOptions.add(option)) {
+                        throw new IllegalArgumentException("Duplicate option: " + option);
                     }
                     String value = args.get(i + 1);
                     switch (option) {
