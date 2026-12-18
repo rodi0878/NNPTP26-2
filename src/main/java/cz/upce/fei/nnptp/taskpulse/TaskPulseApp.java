@@ -9,6 +9,7 @@ import cz.upce.fei.nnptp.taskpulse.service.ProjectService;
 import cz.upce.fei.nnptp.taskpulse.service.TaskService;
 import cz.upce.fei.nnptp.taskpulse.storage.IWorkspaceUnitOfWork;
 import cz.upce.fei.nnptp.taskpulse.storage.ProjectRepository;
+import cz.upce.fei.nnptp.taskpulse.storage.StorageException;
 import cz.upce.fei.nnptp.taskpulse.storage.TaskRepository;
 import cz.upce.fei.nnptp.taskpulse.storage.csv.CsvStorageManager;
 import cz.upce.fei.nnptp.taskpulse.storage.csv.WorkspaceBackup;
@@ -81,6 +82,8 @@ public class TaskPulseApp {
             }
 
             unitOfWork.commit();
+        } catch (StorageException e) {
+            System.err.println("Error: " + e.getMessage());
         }
     }
 

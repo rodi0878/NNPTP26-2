@@ -34,6 +34,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 
 class TaskPulseAppTest {
 
@@ -184,6 +185,30 @@ class TaskPulseAppTest {
 
         TaskPulseApp.run(new String[] { "project", "list" }, dataDir);
         assertThat(Files.getLastModifiedTime(projectsFile)).isEqualTo(originalTime);
+    }
+
+    @Test
+    void corruptWorkspaceReportsErrorWithoutStackTrace() throws IOException {
+        Path projectsFile = dataDir.resolve("projects.csv");
+        String corruptCsv = "id,name,description\nnot-a-uuid,Course,\n";
+        Files.writeString(projectsFile, corruptCsv);
+
+        ByteArrayOutputStream errors = new ByteArrayOutputStream();
+        PrintStream capturedErr = new PrintStream(errors, true, StandardCharsets.UTF_8);
+        PrintStream originalErr = System.err;
+        try {
+            System.setErr(capturedErr);
+            assertThatCode(() -> TaskPulseApp.run(new String[] { "project", "list" }, dataDir))
+                    .doesNotThrowAnyException();
+        } finally {
+            System.setErr(originalErr);
+            capturedErr.close();
+        }
+
+        assertThat(errors.toString(StandardCharsets.UTF_8))
+                .startsWith("Error: Failed to load projects.csv")
+                .doesNotContain("Exception", "\tat ");
+        assertThat(Files.readString(projectsFile)).isEqualTo(corruptCsv);
     }
 
     @Test
