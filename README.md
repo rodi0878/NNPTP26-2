@@ -36,6 +36,15 @@ The estimate overrun filter accepts both `task list --exceeded 10` and
 estimate by more than 10 minutes. `--exceeded` and `--exceeded=` use a zero-minute
 threshold. Negative or invalid thresholds are rejected.
 
+## Searching projects
+
+```text
+project list [--search <text>]
+```
+
+With `--search`, only projects whose name or description contains the text are
+listed. Letter case is ignored. Text with spaces must be quoted.
+
 ## Project details
 
 ```text

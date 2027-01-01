@@ -48,7 +48,14 @@ final class ProjectCliHandler implements CliCommandHandler {
                 out.println("Project created: " + project.getId() + " - " + project.getName());
             }
             case "list" -> {
-                List<Project> projects = projectService.listProjects();
+                boolean search = args.size() == 3 && "--search".equalsIgnoreCase(args.get(1));
+                if (args.size() > 1 && !search) {
+                    err.println("Usage: project list [--search <text>]");
+                    return;
+                }
+                List<Project> projects = search
+                        ? projectService.searchProjects(args.get(2))
+                        : projectService.listProjects();
                 if (projects.isEmpty()) {
                     out.println("No projects found.");
                 } else {

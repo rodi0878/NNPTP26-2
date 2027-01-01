@@ -81,6 +81,25 @@ class ProjectServiceTest {
     }
 
     @Test
+    void searchProjectsByNameOrDescriptionIgnoringCase() {
+        Project byName = projectService.createProject("Java course", "");
+        Project byDescription = projectService.createProject("Homework", "Written in JAVA");
+        projectService.createProject("Garden", "Flowers");
+
+        List<Project> result = projectService.searchProjects(" java ");
+
+        assertThat(result).containsExactly(byName, byDescription);
+    }
+
+    @Test
+    void searchProjectsWithBlankTextReturnsAllProjects() {
+        Project project = projectService.createProject("TaskPulse", "");
+
+        assertThat(projectService.searchProjects("  ")).containsExactly(project);
+        assertThat(projectService.searchProjects(null)).containsExactly(project);
+    }
+
+    @Test
     void updateExistingProject() {
         Project project = projectRepository.save(
                 new Project("Original", "Original description")

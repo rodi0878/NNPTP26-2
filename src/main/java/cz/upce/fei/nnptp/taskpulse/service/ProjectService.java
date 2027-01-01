@@ -7,6 +7,7 @@ import cz.upce.fei.nnptp.taskpulse.storage.ProjectRepository;
 import cz.upce.fei.nnptp.taskpulse.storage.TaskRepository;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.UUID;
 
@@ -32,6 +33,17 @@ public class ProjectService {
 
     public List<Project> listProjects() {
         return projectRepository.findAll();
+    }
+
+    public List<Project> searchProjects(String text) {
+        if (text == null || text.isBlank()) {
+            return listProjects();
+        }
+        String searched = text.strip().toLowerCase(Locale.ROOT);
+        return projectRepository.findAll().stream()
+                .filter(project -> project.getName().toLowerCase(Locale.ROOT).contains(searched)
+                        || project.getDescription().toLowerCase(Locale.ROOT).contains(searched))
+                .toList();
     }
 
     public Project updateProject(UUID id, String newName, String newDescription) {

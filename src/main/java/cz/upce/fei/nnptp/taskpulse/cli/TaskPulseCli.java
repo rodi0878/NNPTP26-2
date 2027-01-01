@@ -150,7 +150,7 @@ public class TaskPulseCli {
     private void printHelp() {
         out.println("Available commands:");
         out.println("  project add <name> [description]");
-        out.println("  project list");
+        out.println("  project list [--search <text>]");
         out.println("  project show <project-id>");
         out.println("  project edit <project-id> <name> [description]");
         out.println("  project delete <project-id> [--yes] [--force]");

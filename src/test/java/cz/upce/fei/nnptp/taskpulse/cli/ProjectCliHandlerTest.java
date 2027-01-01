@@ -96,6 +96,35 @@ class ProjectCliHandlerTest {
     }
 
     @Test
+    void listWithSearchPrintsOnlyMatchingProjects() {
+        service.createProject("Alpha", "");
+        service.createProject("Beta", "Semester work");
+        handler.handle(List.of("list", "--search", "SEMESTER"));
+        assertThat(stdout.toString(StandardCharsets.UTF_8))
+                .contains(" | Beta | Semester work")
+                .doesNotContain("Alpha");
+    }
+
+    @Test
+    void listWithSearchWithoutMatchPrintsHelpfulMessage() {
+        service.createProject("Alpha", "");
+        handler.handle(List.of("list", "--search", "missing"));
+        assertThat(stdout.toString(StandardCharsets.UTF_8)).contains("No projects found.");
+    }
+
+    @Test
+    void listRejectsInvalidArguments() {
+        service.createProject("Alpha", "");
+        handler.handle(List.of("list", "--search"));
+        handler.handle(List.of("list", "--state", "TODO"));
+        handler.handle(List.of("list", "--search", "two", "words"));
+        assertThat(stderr.toString(StandardCharsets.UTF_8).lines())
+                .hasSize(3)
+                .containsOnly("Usage: project list [--search <text>]");
+        assertThat(stdout.toString(StandardCharsets.UTF_8)).isEmpty();
+    }
+
+    @Test
     void editCanReplaceNameAndKeepDescription() {
         var project = service.createProject("Old", "Old description");
         handler.handle(List.of("EDIT", project.getId().toString(), "New"));
